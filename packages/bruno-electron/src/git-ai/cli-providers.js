@@ -16,8 +16,8 @@ const CLI_PROVIDER_PRESETS = {
   },
   antigravity: {
     id: 'antigravity',
-    label: 'Antigravity CLI',
-    command: 'antigravity',
+    label: 'Antigravity CLI (agy)',
+    command: 'agy',
     args: '-p {prompt}'
   }
 };
@@ -91,7 +91,9 @@ const getActiveCliProvider = (aiPreferences) => {
   return {
     ...preset,
     command: (overrides.command || '').trim() || preset.command,
-    args: overrides.args || preset.args
+    args: overrides.args || preset.args,
+    model: overrides.model || '',
+    effort: overrides.effort || ''
   };
 };
 

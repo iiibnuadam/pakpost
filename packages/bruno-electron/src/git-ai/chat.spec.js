@@ -40,6 +40,45 @@ describe('git-ai/chat', () => {
         buildChatArgs({ providerId: 'custom', provider: { args: '--ask {prompt}' }, prompt: 'hey' })
       ).toEqual(['--ask', 'hey']);
     });
+
+    it('builds antigravity args with model and effort before the prompt flag', () => {
+      const args = buildChatArgs({
+        providerId: 'antigravity',
+        provider: PROVIDER,
+        prompt: 'hi',
+        model: 'gemini-3.1-pro',
+        effort: 'low'
+      });
+      expect(args).toEqual([
+        '--model',
+        'gemini-3.1-pro',
+        '--effort',
+        'low',
+        '-p',
+        'hi',
+        '--output-format',
+        'stream-json',
+        '--verbose'
+      ]);
+    });
+
+    it('omits model and effort for antigravity when unset', () => {
+      const args = buildChatArgs({ providerId: 'antigravity', provider: PROVIDER, prompt: 'hi' });
+      expect(args).toEqual(['-p', 'hi', '--output-format', 'stream-json', '--verbose']);
+    });
+
+    it('does not leak model and effort into claude args (handled by the interactive transport)', () => {
+      const args = buildChatArgs({
+        providerId: 'claude',
+        provider: PROVIDER,
+        prompt: 'hi',
+        cliSessionId: 's1',
+        model: 'sonnet',
+        effort: 'low'
+      });
+      expect(args).not.toContain('--model');
+      expect(args).not.toContain('--effort');
+    });
   });
 
   describe('createChatStreamParser', () => {

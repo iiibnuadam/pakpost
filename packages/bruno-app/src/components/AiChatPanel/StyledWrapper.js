@@ -496,6 +496,289 @@ const StyledWrapper = styled.div`
       color: ${(props) => props.theme.colors.text.warning};
     }
   }
+
+  .ai-chat-mode-toggle {
+    display: inline-flex;
+    margin-right: 4px;
+    border: 1px solid ${(props) => props.theme.input.border};
+    border-radius: ${(props) => props.theme.border.radius.sm};
+    overflow: hidden;
+
+    .ai-chat-mode-btn {
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-family: inherit;
+      border: none;
+      background: transparent;
+      color: ${(props) => props.theme.colors.text.muted};
+      cursor: pointer;
+
+      &:hover {
+        color: ${(props) => props.theme.text};
+      }
+
+      &.active {
+        background: ${(props) => props.theme.colors.accent}18;
+        color: ${(props) => props.theme.colors.accent};
+      }
+
+      & + .ai-chat-mode-btn {
+        border-left: 1px solid ${(props) => props.theme.input.border};
+      }
+    }
+  }
+
+  .ai-chat-model-select {
+    appearance: none;
+    -webkit-appearance: none;
+    max-width: 110px;
+    margin-right: 4px;
+    padding: 3px 16px 3px 6px;
+    font-size: 10.5px;
+    font-family: inherit;
+    border-radius: ${(props) => props.theme.border.radius.sm};
+    border: 1px solid ${(props) => props.theme.input.border};
+    background: ${(props) => props.theme.input.bg};
+    color: ${(props) => props.theme.text};
+    cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, ${(props) => props.theme.colors.text.muted} 50%),
+      linear-gradient(135deg, ${(props) => props.theme.colors.text.muted} 50%, transparent 50%);
+    background-position: calc(100% - 9px) 55%, calc(100% - 6px) 55%;
+    background-size: 3px 3px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+
+    &:hover:not(:disabled) {
+      border-color: ${(props) => props.theme.colors.accent}80;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: ${(props) => props.theme.input.focusBorder};
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+  }
+
+  .ai-chat-msg.tool,
+  .ai-chat-msg.permission {
+    justify-content: flex-start;
+  }
+
+  .ai-chat-tool {
+    max-width: 92%;
+    border: 1px solid ${(props) => props.theme.input.border};
+    border-radius: ${(props) => props.theme.border.radius.md};
+    background: ${(props) => props.theme.input.bg};
+    font-size: 11.5px;
+
+    &.status-error {
+      border-color: ${(props) => props.theme.colors.bg.danger}60;
+    }
+
+    .ai-chat-tool-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 5px 8px;
+      border: none;
+      background: transparent;
+      color: ${(props) => props.theme.text};
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+
+      &:hover {
+        background: ${(props) => props.theme.colors.accent}0d;
+      }
+    }
+
+    .ai-chat-tool-icon {
+      color: ${(props) => props.theme.colors.text.muted};
+      flex-shrink: 0;
+    }
+
+    .ai-chat-tool-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ai-chat-tool-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      font-size: 10.5px;
+      color: ${(props) => props.theme.colors.text.muted};
+
+      .status-completed & {
+        color: ${(props) => props.theme.colors.text.green};
+      }
+    }
+
+    &.status-completed .ai-chat-tool-status {
+      color: ${(props) => props.theme.colors.text.green};
+    }
+
+    &.status-error .ai-chat-tool-status {
+      color: ${(props) => props.theme.colors.text.danger};
+    }
+
+    .ai-chat-tool-spinner {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1.5px solid ${(props) => props.theme.colors.accent}40;
+      border-top-color: ${(props) => props.theme.colors.accent};
+      animation: ai-chat-spin 0.9s linear infinite;
+    }
+
+    .ai-chat-tool-body {
+      padding: 6px 8px 8px;
+      border-top: 1px solid ${(props) => props.theme.input.border};
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      .ai-chat-tool-label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: ${(props) => props.theme.colors.text.muted};
+        margin-bottom: 2px;
+      }
+
+      pre {
+        margin: 0;
+        padding: 6px 8px;
+        border-radius: ${(props) => props.theme.border.radius.sm};
+        background: ${(props) => props.theme.sidebar.bg};
+        border: 1px solid ${(props) => props.theme.input.border};
+        font-family: ${(props) => props.theme.font.monospace || 'monospace'};
+        font-size: 10.5px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 160px;
+        overflow-y: auto;
+      }
+    }
+  }
+
+  .ai-chat-permission {
+    max-width: 92%;
+    border-radius: ${(props) => props.theme.border.radius.md};
+    font-size: 11.5px;
+
+    &.pending {
+      padding: 8px 10px;
+      border: 1px solid ${(props) => props.theme.colors.accent}50;
+      background: ${(props) => props.theme.colors.accent}10;
+
+      .ai-chat-permission-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: ${(props) => props.theme.text};
+
+        svg {
+          color: ${(props) => props.theme.colors.accent};
+          flex-shrink: 0;
+        }
+      }
+
+      .ai-chat-permission-summary {
+        margin-top: 4px;
+        font-family: ${(props) => props.theme.font.monospace || 'monospace'};
+        font-size: 10.5px;
+        color: ${(props) => props.theme.colors.text.muted};
+        overflow-wrap: break-word;
+      }
+
+      .ai-chat-permission-actions {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+
+      .ai-chat-permission-btn {
+        padding: 4px 10px;
+        font-size: 11px;
+        font-family: inherit;
+        border-radius: ${(props) => props.theme.border.radius.sm};
+        cursor: pointer;
+
+        &.primary {
+          border: 1px solid ${(props) => props.theme.colors.accent};
+          background: ${(props) => props.theme.colors.accent};
+          color: #fff;
+
+          &:hover {
+            opacity: 0.88;
+          }
+        }
+
+        &.secondary {
+          border: 1px solid ${(props) => props.theme.colors.accent}80;
+          background: transparent;
+          color: ${(props) => props.theme.colors.accent};
+
+          &:hover {
+            background: ${(props) => props.theme.colors.accent}12;
+          }
+        }
+
+        &.danger {
+          border: 1px solid ${(props) => props.theme.colors.bg.danger};
+          background: transparent;
+          color: ${(props) => props.theme.colors.text.danger};
+
+          &:hover {
+            background: ${(props) => props.theme.colors.bg.danger}15;
+          }
+        }
+      }
+    }
+
+    &.resolved {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border: 1px solid ${(props) => props.theme.input.border};
+      background: ${(props) => props.theme.input.bg};
+      color: ${(props) => props.theme.colors.text.muted};
+      font-size: 10.5px;
+
+      &.approved svg {
+        color: ${(props) => props.theme.colors.text.green};
+      }
+
+      &.rejected svg {
+        color: ${(props) => props.theme.colors.text.danger};
+      }
+
+      .ai-chat-permission-title {
+        color: ${(props) => props.theme.text};
+      }
+    }
+  }
+
+  @keyframes ai-chat-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 `;
 
 export default StyledWrapper;

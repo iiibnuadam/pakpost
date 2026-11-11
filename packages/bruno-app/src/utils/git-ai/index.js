@@ -123,3 +123,99 @@ export const saveAiChatHistory = (byWorkspace) => {
   }
   return ipcRenderer.invoke('renderer:ai-chat-history-save', { byWorkspace }).catch(() => {});
 };
+
+/**
+ * Kirim pesan ke sesi interaktif (claude/kimi): proses CLI persisten per chat
+ * session di main process. `onEvent` menerima unified event:
+ *   delta | thought | tool_call | tool_update | permission |
+ *   permission_resolved | session | turn_end | error
+ *
+ * @returns {{ done: Promise<{sessionId: string|null}>, stop: Function }}
+ */
+export const aiChatSessionSend = ({ workspacePath, chatSessionId, text, cliSessionId, mode, onEvent }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return { done: Promise.reject(new Error('IPC not available')), stop: () => {} };
+  }
+
+  let unsub = null;
+  if (typeof onEvent === 'function') {
+    unsub = ipcRenderer.on('main:ai-chat-event', (payload) => {
+      if (payload?.streamId !== chatSessionId) return;
+      onEvent(payload);
+    });
+  }
+
+  const invokePromise = ipcRenderer
+    .invoke('renderer:ai-chat-session-send', {
+      workspaceKey: workspacePath,
+      chatSessionId,
+      workspacePath,
+      text,
+      cliSessionId,
+      mode
+    })
+    .then((result) => ({ sessionId: result?.sessionId || null }));
+
+  const done = Promise.resolve(invokePromise).finally(() => {
+    if (unsub) unsub();
+  });
+
+  const stop = () => {
+    ipcRenderer.invoke('renderer:ai-chat-session-stop', { workspaceKey: workspacePath, chatSessionId }).catch(() => {});
+  };
+
+  return { done, stop };
+};
+
+export const aiChatPermissionRespond = ({ workspacePath, chatSessionId, requestId, optionId, message }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return Promise.resolve(false);
+  }
+  return ipcRenderer
+    .invoke('renderer:ai-chat-permission-respond', { workspaceKey: workspacePath, chatSessionId, requestId, optionId, message })
+    .catch(() => false);
+};
+
+export const aiChatSessionDispose = ({ workspacePath, chatSessionId }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return;
+  }
+  ipcRenderer.invoke('renderer:ai-chat-session-dispose', { workspaceKey: workspacePath, chatSessionId }).catch(() => {});
+};
+
+export const aiChatSessionSetMode = ({ workspacePath, chatSessionId, mode }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return;
+  }
+  ipcRenderer.invoke('renderer:ai-chat-session-set-mode', { workspaceKey: workspacePath, chatSessionId, mode }).catch(() => {});
+};
+
+export const aiChatSessionSetModel = ({ workspacePath, chatSessionId, modelId }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return Promise.resolve(false);
+  }
+  return ipcRenderer
+    .invoke('renderer:ai-chat-session-set-model', { workspaceKey: workspacePath, chatSessionId, modelId })
+    .catch(() => false);
+};
+
+/**
+ * Daftar model yang didukung sesi interaktif (kimi mengambil dari configOptions
+ * ACP; claude mengembalikan [] — panel memakai daftar alias statis).
+ * Men-start sesi bila belum hidup.
+ */
+export const aiChatSessionGetModels = ({ workspacePath, chatSessionId }) => {
+  const { ipcRenderer } = window;
+  if (!ipcRenderer) {
+    return Promise.resolve({ models: [] });
+  }
+  return ipcRenderer
+    .invoke('renderer:ai-chat-session-models', { workspaceKey: workspacePath, chatSessionId })
+    .then((result) => ({ models: result?.models || [] }))
+    .catch(() => ({ models: [] }));
+};

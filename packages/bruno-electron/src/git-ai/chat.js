@@ -5,10 +5,12 @@ const { buildArgs } = require('./cli-providers');
  * - claude: butuh --verbose saat --print + stream-json (diverifikasi claude 2.1.x)
  * - kimi: resume pakai -S <id> (diverifikasi kimi 2.1.x)
  * - antigravity: mengikuti flag gaya claude (belum terverifikasi — CLI tidak
- *   terinstall; bila output bukan stream-json, parser jatuh ke plain text)
+ *   terinstall; bila output bukan stream-json, parser jatuh ke plain text).
+ *   Model/effort mengikuti dokumentasi resmi agy; ada laporan urutan flag
+ *   --model harus sebelum -p, jadi ditaruh di depan.
  * - custom: template args dari preferensi ({prompt}), output plain text
  */
-const buildChatArgs = ({ providerId, provider, prompt, cliSessionId }) => {
+const buildChatArgs = ({ providerId, provider, prompt, cliSessionId, model, effort }) => {
   if (providerId === 'custom') {
     return buildArgs(provider?.args || '-p {prompt}', prompt);
   }
@@ -18,6 +20,18 @@ const buildChatArgs = ({ providerId, provider, prompt, cliSessionId }) => {
     if (cliSessionId) {
       args.push('-S', cliSessionId);
     }
+    return args;
+  }
+
+  if (providerId === 'antigravity') {
+    const args = [];
+    if (model) {
+      args.push('--model', model);
+    }
+    if (effort) {
+      args.push('--effort', effort);
+    }
+    args.push('-p', prompt, '--output-format', 'stream-json', '--verbose');
     return args;
   }
 

@@ -9,8 +9,33 @@ const PROVIDER_OPTIONS = [
   { id: 'custom', label: 'Custom command' }
 ];
 
+const INTERACTIVE_PROVIDERS = ['claude', 'kimi', 'antigravity'];
+
+const PERMISSION_MODE_OPTIONS = [
+  { id: 'approval', label: 'Approval — every tool action asks first' },
+  { id: 'auto', label: 'Auto-edits — file edits run automatically, commands still ask' }
+];
+
+const CLAUDE_MODEL_OPTIONS = [
+  { value: '', label: 'Default (latest)' },
+  { value: 'opus', label: 'Opus' },
+  { value: 'sonnet', label: 'Sonnet' },
+  { value: 'haiku', label: 'Haiku' },
+  { value: 'fable', label: 'Fable' }
+];
+
+const CLAUDE_EFFORT_OPTIONS = [
+  { value: '', label: 'Default' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'X-High' },
+  { value: 'max', label: 'Max' }
+];
+
 const GitResolverPane = ({ formik }) => {
   const provider = get(formik.values, 'cliResolver.provider', 'claude');
+  const permissionMode = get(formik.values, 'cliResolver.permissionMode', 'approval');
   const customCommand = get(formik.values, 'cliResolver.custom.command', '');
   const customArgs = get(formik.values, 'cliResolver.custom.args', '-p {prompt}');
   const [cliStatus, setCliStatus] = useState(null);
@@ -87,6 +112,109 @@ const GitResolverPane = ({ formik }) => {
                 onChange={(e) => formik.setFieldValue('cliResolver.custom.args', e.target.value)}
                 data-testid="git-resolver-args"
               />
+            </div>
+          </>
+        )}
+
+        {INTERACTIVE_PROVIDERS.includes(provider) && (
+          <div className="flex items-center gap-3">
+            <label className="key-section-label text-[11px] w-20 flex-shrink-0">Chat mode</label>
+            <select
+              className="model-select"
+              value={permissionMode === 'auto' ? 'auto' : 'approval'}
+              onChange={(e) => formik.setFieldValue('cliResolver.permissionMode', e.target.value)}
+              data-testid="git-resolver-permission-mode"
+            >
+              {PERMISSION_MODE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {provider === 'claude' && (
+          <>
+            <div className="flex items-center gap-3">
+              <label className="key-section-label text-[11px] w-20 flex-shrink-0">Model</label>
+              <select
+                className="model-select"
+                value={get(formik.values, 'cliResolver.claude.model', '')}
+                onChange={(e) => formik.setFieldValue('cliResolver.claude.model', e.target.value)}
+                data-testid="git-resolver-claude-model"
+              >
+                {CLAUDE_MODEL_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="key-section-label text-[11px] w-20 flex-shrink-0">Effort</label>
+              <select
+                className="model-select"
+                value={get(formik.values, 'cliResolver.claude.effort', '')}
+                onChange={(e) => formik.setFieldValue('cliResolver.claude.effort', e.target.value)}
+                data-testid="git-resolver-claude-effort"
+              >
+                {CLAUDE_EFFORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+
+        {provider === 'kimi' && (
+          <div className="flex items-center gap-3">
+            <label className="key-section-label text-[11px] w-20 flex-shrink-0">Model</label>
+            <input
+              type="text"
+              className="key-input flex-1 px-2 py-1 text-xs"
+              placeholder="Model id, e.g. kimi-code/k3 — empty uses the CLI default"
+              value={get(formik.values, 'cliResolver.kimi.model', '')}
+              onChange={(e) => formik.setFieldValue('cliResolver.kimi.model', e.target.value)}
+              data-testid="git-resolver-kimi-model"
+            />
+          </div>
+        )}
+
+        {provider === 'antigravity' && (
+          <>
+            <div className="flex items-center gap-3">
+              <label className="key-section-label text-[11px] w-20 flex-shrink-0">Model</label>
+              <input
+                type="text"
+                className="key-input flex-1 px-2 py-1 text-xs"
+                placeholder="Base model id from agy models — the panel dropdown also lists them live"
+                value={get(formik.values, 'cliResolver.antigravity.model', '')}
+                onChange={(e) => formik.setFieldValue('cliResolver.antigravity.model', e.target.value)}
+                data-testid="git-resolver-antigravity-model"
+              />
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="key-section-label text-[11px] w-20 flex-shrink-0">Effort</label>
+              <select
+                className="model-select"
+                value={get(formik.values, 'cliResolver.antigravity.effort', '')}
+                onChange={(e) => formik.setFieldValue('cliResolver.antigravity.effort', e.target.value)}
+                data-testid="git-resolver-antigravity-effort"
+              >
+                {CLAUDE_EFFORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="keyless-hint text-[11px]">
+              Antigravity runs as an interactive ACP session in the AI Chat panel — approval cards, mode toggle,
+              and a live model dropdown. Effort here applies to the one-shot (git conflict) flow; in chat, pick an
+              effort-specific model variant from the panel dropdown.
             </div>
           </>
         )}

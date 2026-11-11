@@ -26,6 +26,18 @@ const aiPreferencesSchema = Yup.object().shape({
   }),
   cliResolver: Yup.object().shape({
     provider: Yup.string().max(100).nullable(),
+    permissionMode: Yup.string().oneOf(['approval', 'auto']).nullable(),
+    claude: Yup.object().shape({
+      model: Yup.string().max(100).nullable(),
+      effort: Yup.string().oneOf(['', 'low', 'medium', 'high', 'xhigh', 'max']).nullable()
+    }),
+    kimi: Yup.object().shape({
+      model: Yup.string().max(100).nullable()
+    }),
+    antigravity: Yup.object().shape({
+      model: Yup.string().max(200).nullable(),
+      effort: Yup.string().oneOf(['', 'low', 'medium', 'high', 'max']).nullable()
+    }),
     custom: Yup.object().shape({
       command: Yup.string().max(1024).nullable(),
       args: Yup.string().max(2048).nullable()
@@ -73,6 +85,18 @@ const AI = () => {
       },
       cliResolver: {
         provider: get(preferences, 'ai.cliResolver.provider', 'claude'),
+        permissionMode: get(preferences, 'ai.cliResolver.permissionMode', 'approval'),
+        claude: {
+          model: get(preferences, 'ai.cliResolver.claude.model', ''),
+          effort: get(preferences, 'ai.cliResolver.claude.effort', '')
+        },
+        kimi: {
+          model: get(preferences, 'ai.cliResolver.kimi.model', '')
+        },
+        antigravity: {
+          model: get(preferences, 'ai.cliResolver.antigravity.model', ''),
+          effort: get(preferences, 'ai.cliResolver.antigravity.effort', '')
+        },
         custom: {
           command: get(preferences, 'ai.cliResolver.custom.command', ''),
           args: get(preferences, 'ai.cliResolver.custom.args', '-p {prompt}')
@@ -100,6 +124,18 @@ const AI = () => {
             },
             cliResolver: {
               provider: values.cliResolver?.provider || 'claude',
+              permissionMode: values.cliResolver?.permissionMode === 'auto' ? 'auto' : 'approval',
+              claude: {
+                model: values.cliResolver?.claude?.model || '',
+                effort: values.cliResolver?.claude?.effort || ''
+              },
+              kimi: {
+                model: values.cliResolver?.kimi?.model || ''
+              },
+              antigravity: {
+                model: values.cliResolver?.antigravity?.model || '',
+                effort: values.cliResolver?.antigravity?.effort || ''
+              },
               custom: {
                 command: values.cliResolver?.custom?.command || '',
                 args: values.cliResolver?.custom?.args || '-p {prompt}'

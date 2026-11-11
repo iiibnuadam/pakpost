@@ -88,6 +88,10 @@ const defaultPreferences = {
     },
     cliResolver: {
       provider: 'claude',
+      permissionMode: 'approval',
+      claude: { model: '', effort: '' },
+      kimi: { model: '' },
+      antigravity: { model: '', effort: '' },
       custom: {
         command: '',
         args: '-p {prompt}'
@@ -177,6 +181,18 @@ const preferencesSchema = Yup.object().shape({
     }).optional(),
     cliResolver: Yup.object({
       provider: Yup.string().max(100).nullable(),
+      permissionMode: Yup.string().oneOf(['approval', 'auto']).nullable(),
+      claude: Yup.object({
+        model: Yup.string().max(100).nullable(),
+        effort: Yup.string().oneOf(['', 'low', 'medium', 'high', 'xhigh', 'max']).nullable()
+      }).optional(),
+      kimi: Yup.object({
+        model: Yup.string().max(100).nullable()
+      }).optional(),
+      antigravity: Yup.object({
+        model: Yup.string().max(200).nullable(),
+        effort: Yup.string().oneOf(['', 'low', 'medium', 'high', 'max']).nullable()
+      }).optional(),
       custom: Yup.object({
         command: Yup.string().max(1024).nullable(),
         args: Yup.string().max(2048).nullable()

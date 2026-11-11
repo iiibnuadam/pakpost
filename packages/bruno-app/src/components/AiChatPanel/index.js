@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconWand, IconPlus, IconX, IconSend, IconSquare, IconTrash, IconTrashX, IconCopy } from '@tabler/icons';
+import get from 'lodash/get';
 import toast from 'react-hot-toast';
 import debounce from 'lodash/debounce';
 import { useResizablePanel } from 'hooks/useResizablePanel';
 import { usePersistedState } from 'hooks/usePersistedState';
 import ChatMarkdown from './ChatMarkdown';
-import { getAiCliStatus, loadAiChatHistory, saveAiChatHistory } from 'utils/git-ai';
+import ToolCallEntry from './ToolCallEntry';
+import PermissionCard from './PermissionCard';
+import { getAiCliStatus, loadAiChatHistory, saveAiChatHistory, aiChatSessionGetModels } from 'utils/git-ai';
 import {
   toggleAiChatPanel,
   setAiChatOpen,
@@ -16,7 +19,11 @@ import {
   aiChatSessionDeleted,
   aiChatHistoryCleared,
   sendAiChatMessage,
-  stopAiChatRun
+  stopAiChatRun,
+  setAiChatMode,
+  setAiChatModel,
+  disposeAiChatSession,
+  respondAiChatPermission
 } from 'providers/ReduxStore/slices/aiChat';
 import StyledWrapper from './StyledWrapper';
 
@@ -31,11 +38,34 @@ const copyToClipboard = (text) => {
     .catch(() => toast.error('Failed to copy'));
 };
 
+const MODE_OPTIONS = [
+  { id: 'approval', label: 'Approval' },
+  { id: 'auto', label: 'Auto-edits' }
+];
+
+const CLAUDE_MODEL_OPTIONS = [
+  { value: '', name: 'Default model' },
+  { value: 'opus', name: 'Opus' },
+  { value: 'sonnet', name: 'Sonnet' },
+  { value: 'haiku', name: 'Haiku' },
+  { value: 'fable', name: 'Fable' }
+];
+
 const AiChatPanel = () => {
   const dispatch = useDispatch();
   const isOpen = useSelector((state) => state.aiChat.isOpen);
   const loaded = useSelector((state) => state.aiChat.loaded);
   const byWorkspace = useSelector((state) => state.aiChat.byWorkspace);
+  const prefMode = useSelector((state) =>
+    get(state, 'app.preferences.ai.cliResolver.permissionMode', 'approval')
+  );
+  const prefModel = useSelector((state) =>
+    get(
+      state,
+      `app.preferences.ai.cliResolver.${get(state, 'app.preferences.ai.cliResolver.provider.id', 'claude')}.model`,
+      ''
+    )
+  );
   const workspacePath = useSelector((state) => {
     const { workspaces, activeWorkspaceUid } = state.workspaces || {};
     return workspaces?.find((w) => w.uid === activeWorkspaceUid)?.pathname || null;
@@ -49,10 +79,17 @@ const AiChatPanel = () => {
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
   const messages = activeSession?.messages || EMPTY_MESSAGES;
   const pending = Boolean(workspace?.pending);
+  const mode = workspace?.mode || (prefMode === 'auto' ? 'auto' : 'approval');
+
+  const hasPendingPermission = useMemo(
+    () => messages.some((m) => m.role === 'permission' && m.status === 'pending'),
+    [messages]
+  );
 
   const [input, setInput] = useState('');
   const [cliStatus, setCliStatus] = useState(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [modelOptions, setModelOptions] = useState([]);
   const [savedWidth, setSavedWidth] = usePersistedState({ key: 'ai-chat-panel-width', default: 360 });
   const { width, handleDragStart } = useResizablePanel({
     initialWidth: savedWidth,
@@ -120,12 +157,12 @@ const AiChatPanel = () => {
 
   const handleSend = useCallback(() => {
     const text = input.trim();
-    if (!text || pending || !workspacePath) {
+    if (!text || pending || hasPendingPermission || !workspacePath) {
       return;
     }
     setInput('');
     dispatch(sendAiChatMessage({ workspacePath, text }));
-  }, [dispatch, workspacePath, input, pending]);
+  }, [dispatch, workspacePath, input, pending, hasPendingPermission]);
 
   const handleStop = useCallback(() => {
     stopAiChatRun(workspacePath);
@@ -136,9 +173,12 @@ const AiChatPanel = () => {
       handleStop();
     }
     if (workspacePath) {
+      if (activeSessionId) {
+        disposeAiChatSession({ workspacePath, chatSessionId: activeSessionId });
+      }
       dispatch(aiChatNewSession({ workspacePath }));
     }
-  }, [dispatch, workspacePath, pending, handleStop]);
+  }, [dispatch, workspacePath, pending, handleStop, activeSessionId]);
 
   const handleDeleteSession = useCallback(() => {
     if (!activeSessionId || !workspacePath) {
@@ -147,6 +187,7 @@ const AiChatPanel = () => {
     if (pending) {
       handleStop();
     }
+    disposeAiChatSession({ workspacePath, chatSessionId: activeSessionId });
     dispatch(aiChatSessionDeleted({ workspacePath, sessionId: activeSessionId }));
   }, [dispatch, workspacePath, activeSessionId, pending, handleStop]);
 
@@ -165,14 +206,112 @@ const AiChatPanel = () => {
       handleStop();
     }
     setConfirmClearAll(false);
+    sessions.forEach((s) => disposeAiChatSession({ workspacePath, chatSessionId: s.id }));
     dispatch(aiChatHistoryCleared({ workspacePath }));
-  }, [dispatch, workspacePath, sessions.length, pending, handleStop, confirmClearAll]);
+  }, [dispatch, workspacePath, sessions, pending, handleStop, confirmClearAll]);
+
+  const handleModeChange = useCallback(
+    (nextMode) => {
+      if (!workspacePath || nextMode === mode) {
+        return;
+      }
+      dispatch(setAiChatMode({ workspacePath, mode: nextMode }));
+    },
+    [dispatch, workspacePath, mode]
+  );
+
+  const providerId = get(cliStatus, 'provider.id', null);
+  const interactive = Boolean(cliStatus?.interactive);
+  const effectiveModel = typeof workspace?.model === 'string' ? workspace.model : prefModel || '';
+
+  // Daftar model dropdown: claude pakai alias statis; kimi diambil dari
+  // configOptions ACP sesi yang hidup.
+  useEffect(() => {
+    if (!isOpen || !interactive) {
+      setModelOptions([]);
+      return undefined;
+    }
+    if (providerId === 'claude') {
+      setModelOptions(CLAUDE_MODEL_OPTIONS);
+      return undefined;
+    }
+    if (providerId && providerId !== 'claude' && workspacePath && activeSessionId) {
+      let cancelled = false;
+      aiChatSessionGetModels({ workspacePath, chatSessionId: activeSessionId }).then(({ models }) => {
+        if (!cancelled) {
+          setModelOptions([{ value: '', name: 'Default model' }, ...models]);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    return undefined;
+  }, [isOpen, interactive, providerId, workspacePath, activeSessionId]);
+
+  const handleModelChange = useCallback(
+    (e) => {
+      if (!workspacePath) {
+        return;
+      }
+      dispatch(setAiChatModel({ workspacePath, model: e.target.value }));
+    },
+    [dispatch, workspacePath]
+  );
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
+  };
+
+  const renderMessage = (m) => {
+    if (m.role === 'tool') {
+      return (
+        <div key={m.id} className="ai-chat-msg tool">
+          <ToolCallEntry entry={m} />
+        </div>
+      );
+    }
+    if (m.role === 'permission') {
+      return (
+        <div key={m.id} className="ai-chat-msg permission">
+          <PermissionCard
+            entry={m}
+            onRespond={(requestId, optionId) =>
+              dispatch(respondAiChatPermission({ workspacePath, chatSessionId: activeSessionId, requestId, optionId }))}
+          />
+        </div>
+      );
+    }
+    return (
+      <div key={m.id} className={`ai-chat-msg ${m.role}`}>
+        <div className="ai-chat-bubble">
+          {m.role === 'assistant' && m.streaming ? (
+            m.text ? (
+              m.text
+            ) : (
+              <span className="ai-chat-thinking">Thinking…</span>
+            )
+          ) : m.role === 'assistant' ? (
+            <ChatMarkdown content={m.text} />
+          ) : (
+            m.text
+          )}
+          {m.role === 'assistant' && !m.streaming && m.text ? (
+            <button
+              type="button"
+              className="ai-chat-copy-btn"
+              onClick={() => copyToClipboard(m.text)}
+              title="Copy message"
+            >
+              <IconCopy size={12} strokeWidth={1.5} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
   };
 
   if (!isOpen) {
@@ -199,6 +338,42 @@ const AiChatPanel = () => {
           title={cliFound ? `${cliStatus.provider.command} ready` : 'CLI agent not found'}
         />
         <span className="ai-chat-header-actions">
+          {interactive && modelOptions.length ? (
+            <select
+              className="ai-chat-model-select"
+              value={effectiveModel}
+              onChange={handleModelChange}
+              disabled={pending}
+              title="Model used by the CLI agent for new turns"
+              data-testid="ai-chat-model"
+            >
+              {modelOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {interactive ? (
+            <span className="ai-chat-mode-toggle" role="group" aria-label="Permission mode">
+              {MODE_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`ai-chat-mode-btn ${mode === option.id ? 'active' : ''}`}
+                  onClick={() => handleModeChange(option.id)}
+                  title={
+                    option.id === 'auto'
+                      ? 'File edits run automatically; commands still ask'
+                      : 'Every tool action asks for your approval'
+                  }
+                  data-testid={`ai-chat-mode-${option.id}`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </span>
+          ) : null}
           <button
             type="button"
             className={`ai-chat-btn-icon ${confirmClearAll ? 'confirming' : ''}`}
@@ -270,35 +445,15 @@ const AiChatPanel = () => {
             <div style={{ marginTop: 4, fontSize: 11 }}>
               Runs with your logged-in CLI agent in this workspace — no API key.
             </div>
+            {interactive ? (
+              <div style={{ marginTop: 4, fontSize: 11 }}>
+                The agent can run tools — each action {mode === 'auto' ? 'outside file edits asks' : 'asks'} for your
+                approval.
+              </div>
+            ) : null}
           </div>
         ) : (
-          messages.map((m) => (
-            <div key={m.id} className={`ai-chat-msg ${m.role}`}>
-              <div className="ai-chat-bubble">
-                {m.role === 'assistant' && m.streaming ? (
-                  m.text ? (
-                    m.text
-                  ) : (
-                    <span className="ai-chat-thinking">Thinking…</span>
-                  )
-                ) : m.role === 'assistant' ? (
-                  <ChatMarkdown content={m.text} />
-                ) : (
-                  m.text
-                )}
-                {m.role === 'assistant' && !m.streaming && m.text ? (
-                  <button
-                    type="button"
-                    className="ai-chat-copy-btn"
-                    onClick={() => copyToClipboard(m.text)}
-                    title="Copy message"
-                  >
-                    <IconCopy size={12} strokeWidth={1.5} />
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ))
+          messages.map(renderMessage)
         )}
         <div ref={listEndRef} />
       </div>
@@ -314,9 +469,13 @@ const AiChatPanel = () => {
             ref={inputRef}
             className="ai-chat-input"
             rows={4}
-            placeholder="Ask anything… (Enter to send, Shift+Enter for newline)"
+            placeholder={
+              hasPendingPermission
+                ? 'Waiting for a permission decision…'
+                : 'Ask anything… (Enter to send, Shift+Enter for newline)'
+            }
             value={input}
-            disabled={pending || !workspacePath}
+            disabled={pending || !workspacePath || hasPendingPermission}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             data-testid="ai-chat-input"
@@ -336,7 +495,7 @@ const AiChatPanel = () => {
               type="button"
               className="ai-chat-send"
               onClick={handleSend}
-              disabled={!input.trim() || !workspacePath}
+              disabled={!input.trim() || !workspacePath || hasPendingPermission}
               title="Send"
               data-testid="ai-chat-send"
             >

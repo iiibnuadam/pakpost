@@ -1,4 +1,4 @@
-const { ipcMain } = require('electron');
+const { ipcMain, app } = require('electron');
 const { getPreferences } = require('../store/preferences');
 const { getActiveCliProvider, resolveBinaryPath, buildArgs } = require('../git-ai/cli-providers');
 const {
@@ -9,6 +9,10 @@ const {
 } = require('../git-ai/prompt');
 const { spawnCli, DEFAULT_TIMEOUT_MS } = require('../git-ai/spawn-cli');
 const { buildChatArgs, createChatStreamParser } = require('../git-ai/chat');
+const {
+  InteractiveSessionManager,
+  isInteractiveProvider
+} = require('../git-ai/interactive-session');
 const aiChatHistoryStore = require('../store/ai-chat-history');
 const { getCollectionGitRootPath, readConflictFile, readConflictStages } = require('../utils/git');
 const { withGitLock } = require('../utils/gitLock');
@@ -17,6 +21,11 @@ const { withGitLock } = require('../utils/gitLock');
 const MAX_TOTAL_INPUT_CHARS = 200 * 1024;
 
 const activeRuns = new Map(); // streamId -> kill()
+const interactiveSessions = new InteractiveSessionManager();
+
+app.once('will-quit', () => {
+  interactiveSessions.disposeAll();
+});
 
 const prepareConflictRun = async ({ collectionPath, filePath }) => {
   const gitRootPath = getCollectionGitRootPath(collectionPath);
@@ -109,7 +118,8 @@ const registerGitAiIpc = () => {
         args: provider.args
       },
       found: Boolean(binaryPath),
-      path: binaryPath
+      path: binaryPath,
+      interactive: isInteractiveProvider(provider.id)
     };
   });
 
@@ -200,7 +210,14 @@ const registerGitAiIpc = () => {
       );
     }
 
-    const args = buildChatArgs({ providerId: provider.id, provider, prompt: String(prompt), cliSessionId });
+    const args = buildChatArgs({
+      providerId: provider.id,
+      provider,
+      prompt: String(prompt),
+      cliSessionId,
+      model: provider.model || '',
+      effort: provider.effort || ''
+    });
     const parser = createChatStreamParser();
     const sender = event.sender;
 
@@ -256,6 +273,84 @@ const registerGitAiIpc = () => {
 
   ipcMain.handle('renderer:ai-chat-history-load', async () => {
     return aiChatHistoryStore.getHistory();
+  });
+
+  // --- Sesi chat interaktif (claude / kimi): proses persisten per chat session ---
+
+  ipcMain.handle(
+    'renderer:ai-chat-session-send',
+    async (event, { workspaceKey, chatSessionId, workspacePath, text, cliSessionId, mode, model }) => {
+      if (!text || !String(text).trim()) {
+        throw new Error('Empty prompt');
+      }
+      if (!chatSessionId) {
+        throw new Error('Missing chat session id');
+      }
+      if (!workspacePath) {
+        throw new Error('No workspace is open');
+      }
+
+      const aiPreferences = getPreferences().ai || {};
+      const provider = getActiveCliProvider(aiPreferences);
+      if (!isInteractiveProvider(provider.id)) {
+        throw new Error(`Provider "${provider.id}" does not support interactive chat sessions`);
+      }
+      const binaryPath = await resolveBinaryPath(provider.command);
+      if (!binaryPath) {
+        throw new Error(
+          `CLI "${provider.command}" was not found on your PATH. Install it or change the provider in Preferences > AI.`
+        );
+      }
+
+      const sender = event.sender;
+      const session = interactiveSessions.acquire({
+        workspaceKey,
+        chatSessionId,
+        workspacePath,
+        providerId: provider.id,
+        binaryPath,
+        mode: mode === 'auto' ? 'auto' : 'approval',
+        model: model || provider.model || null,
+        effort: provider.effort || null,
+        cliSessionId,
+        emit: (evt) => {
+          if (!sender.isDestroyed()) {
+            sender.send('main:ai-chat-event', { streamId: chatSessionId, ...evt });
+          }
+        }
+      });
+
+      await session.send(String(text));
+      return { sessionId: session.cliSessionId || null };
+    }
+  );
+
+  ipcMain.handle('renderer:ai-chat-session-models', async (event, { workspaceKey, chatSessionId }) => {
+    const models = await interactiveSessions.models({ workspaceKey, chatSessionId });
+    return models;
+  });
+
+  ipcMain.handle('renderer:ai-chat-session-set-model', async (_event, { workspaceKey, chatSessionId, modelId }) => {
+    return interactiveSessions.setModel({ workspaceKey, chatSessionId, modelId: modelId || '' });
+  });
+
+  ipcMain.handle(
+    'renderer:ai-chat-permission-respond',
+    async (_event, { workspaceKey, chatSessionId, requestId, optionId, message }) => {
+      return interactiveSessions.respondPermission({ workspaceKey, chatSessionId, requestId, optionId, message });
+    }
+  );
+
+  ipcMain.handle('renderer:ai-chat-session-stop', async (_event, { workspaceKey, chatSessionId }) => {
+    interactiveSessions.stop({ workspaceKey, chatSessionId });
+  });
+
+  ipcMain.handle('renderer:ai-chat-session-dispose', async (_event, { workspaceKey, chatSessionId }) => {
+    interactiveSessions.dispose({ workspaceKey, chatSessionId });
+  });
+
+  ipcMain.handle('renderer:ai-chat-session-set-mode', async (_event, { workspaceKey, chatSessionId, mode }) => {
+    interactiveSessions.setMode({ workspaceKey, chatSessionId, mode: mode === 'auto' ? 'auto' : 'approval' });
   });
 
   ipcMain.handle('renderer:ai-chat-history-save', async (_event, history) => {
