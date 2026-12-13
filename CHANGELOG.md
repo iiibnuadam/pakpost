@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [1.0.4] — 2026-12-13
+
+### Added
+
+- **AI Chat interaktif** — sesi chat kini mempertahankan satu proses CLI
+  agent persisten per (workspace, chat session), bukan sekali jalan per pesan:
+  - Streaming sesi hidup di panel chat: pemikiran agent, pesan, dan **tool
+    calls** tampil langsung (`ToolCallEntry`).
+  - **Permission request** muncul sebagai kartu (`PermissionCard`) dengan
+    tombol approve/reject per aksi atau untuk seluruh sesi — tetap **tanpa
+    API key**, keputusan di tangan user.
+  - Resume sesi (`session/load`), pilih model, dan cancel turn dari UI.
+- **Transport ACP (Agent Client Protocol) untuk Kimi CLI** (`kimi acp`):
+  session/update (thought, tool_call, usage), request_permission dengan opsi
+  allow_once / allow_always / reject_once, set_model, set_mode, dan cancel.
+- **Antigravity CLI kini terverifikasi** (`agy acp`, terverifikasi agy 1.5.4)
+  lewat transport ACP yang sama.
+- **MCP permission server untuk Claude Code** — jembatan MCP
+  (`mcp__bruno__bruno_permission` via `--permission-prompt-tool`) yang
+  meneruskan tiap pemanggilan tool ke app lewat TCP loopback (one-time
+  token) dan menunggu keputusan user sebelum Claude melanjutkan.
+- **Mode permission** di preferensi AI: *Approval* (tiap aksi tool ditanya
+  dulu) dan *Auto-edits* (edit file dijawab otomatis, perintah tetap tanya).
+- **Pane preferensi AI (Git resolver)** — pilihan provider (Claude Code /
+  Kimi / Antigravity / custom), mode permission, serta konfigurasi model &
+  effort per provider (Claude: Opus / Sonnet / Haiku / Fable).
+- Unit & integration test untuk transport ACP (session update, tool call,
+  permission) dan MCP permission server (komunikasi server ↔ main process).
+
+### Changed
+
+- Proses CLI agent di-chat dihentikan saat idle 30 menit, saat sesi dihapus,
+  atau saat app quit.
+
 ## [1.0.3] — 2026-10-09
 
 Semua fitur AI di bawah ini **tanpa API key** — jalan lewat CLI agent yang sudah
